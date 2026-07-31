@@ -1,0 +1,104 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  --font-sans: 'DM Sans', ui-sans-serif, sans-serif;
+  --font-display: 'Sora', 'DM Sans', ui-sans-serif, sans-serif;
+  --bg-deep: #050b16;
+  --bg-panel: rgba(15, 28, 50, 0.72);
+  --bg-elevated: rgba(10, 22, 40, 0.92);
+  --border-subtle: rgba(148, 163, 184, 0.16);
+  --border-glow: rgba(34, 211, 238, 0.35);
+  --text-primary: #f8fafc;
+  --text-muted: #94a3b8;
+  --accent-cyan: #22d3ee;
+  --accent-blue: #3b82f6;
+  --accent-violet: #8b5cf6;
+  --accent-green: #34d399;
+  --accent-rose: #fb7185;
+  --radius-lg: 1.25rem;
+  --radius-xl: 1.5rem;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  background: var(--bg-deep);
+  color: var(--text-primary);
+  overflow-x: hidden;
+  min-height: 100vh;
+  min-height: 100dvh;
+  -webkit-text-size-adjust: 100%;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.safe-px {
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+
+* {
+  box-sizing: border-box;
+}
+
+img,
+svg,
+video {
+  max-width: 100%;
+  height: auto;
+}
+
+input,
+textarea,
+select,
+button {
+  font: inherit;
+  max-width: 100%;
+}
+
+@layer components {
+  .glass-panel {
+    @apply rounded-2xl border border-slate-700/60 bg-slate-900/70 shadow-card backdrop-blur-xl sm:rounded-3xl;
+  }
+
+  .glow-border {
+    box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.15), 0 0 30px rgba(34, 211, 238, 0.08);
+  }
+
+  .field-base {
+    @apply w-full rounded-2xl border border-slate-700/80 bg-navy-900/80 px-4 py-3 text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20;
+  }
+
+  .page-bg {
+    @apply relative min-h-screen bg-navy-950 text-slate-100;
+  }
+
+  .page-bg::before {
+    content: '';
+    @apply pointer-events-none absolute inset-0 bg-quiz-radial;
+  }
+
+  .skeleton {
+    @apply animate-shimmer rounded-2xl bg-gradient-to-r from-slate-800 via-slate-700 to-slate-800 bg-[length:200%_100%];
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
