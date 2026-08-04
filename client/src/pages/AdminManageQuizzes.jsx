@@ -17,6 +17,8 @@ import {
   Calendar,
   History,
   Layers,
+  Users,
+  BarChart3,
 } from 'lucide-react';
 import AppShell from '../components/AppShell';
 import Card from '../components/ui/Card';
@@ -42,9 +44,10 @@ const QuizCard = ({ quiz, busyKey, onEdit, onEditRules, onDelete, onOpenLobby })
   const isPublishable = quiz.sessionStatus === 'draft' || (!quiz.joinUrl && quiz.sessionStatus !== 'ended');
   const tone = statusTone[quiz.sessionStatus] || 'slate';
   const questionCount = quiz.questionCount || quiz.questions?.length || 0;
+  const quizId = quiz._id;
 
   return (
-    <Card className="relative overflow-hidden">
+    <Card className="relative overflow-hidden" interactive>
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
@@ -94,12 +97,15 @@ const QuizCard = ({ quiz, busyKey, onEdit, onEditRules, onDelete, onOpenLobby })
           ))}
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <Link
-            to={`/admin/live?quizId=${quiz._id}`}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-600 bg-slate-900/80 px-4 py-2.5 text-sm font-semibold text-slate-100 transition hover:border-cyan-500/60 hover:text-cyan-200 sm:w-auto"
-          >
-            <PlayCircle className="h-4 w-4" /> Live Control
+        <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2 sm:flex sm:flex-row sm:flex-wrap">
+          <Link to={`/admin/live?quizId=${quizId}`} className="link-chip">
+            <PlayCircle className="h-4 w-4 shrink-0" /> <span className="truncate">Live</span>
+          </Link>
+          <Link to={`/admin/participants?quizId=${quizId}`} className="link-chip">
+            <Users className="h-4 w-4 shrink-0" /> <span className="truncate">People</span>
+          </Link>
+          <Link to={`/admin/results?quizId=${quizId}`} className="link-chip">
+            <BarChart3 className="h-4 w-4 shrink-0" /> <span className="truncate">Results</span>
           </Link>
           <Button variant="secondary" onClick={() => onEditRules(quiz)} className="w-full sm:w-auto">
             <ShieldCheck className="h-4 w-4" /> Edit Rules
@@ -108,8 +114,8 @@ const QuizCard = ({ quiz, busyKey, onEdit, onEditRules, onDelete, onOpenLobby })
             <Button
               variant="success"
               onClick={() => onOpenLobby(quiz)}
-              loading={busyKey === `lobby-${quiz._id}`}
-              className="w-full sm:w-auto"
+              loading={busyKey === `lobby-${quizId}`}
+              className="col-span-2 w-full sm:col-span-1 sm:w-auto"
             >
               <Rocket className="h-4 w-4" /> Open Lobby / Publish
             </Button>
@@ -117,7 +123,7 @@ const QuizCard = ({ quiz, busyKey, onEdit, onEditRules, onDelete, onOpenLobby })
         </div>
 
         {quiz.joinUrl && quiz.sessionStatus !== 'ended' ? (
-          <JoinLinkTools joinUrl={quiz.joinUrl} size={110} />
+          <JoinLinkTools joinUrl={quiz.joinUrl} joinPath={quiz.joinPath} size={110} />
         ) : null}
       </div>
     </Card>
@@ -325,7 +331,7 @@ const AdminManageQuizzes = ({ onLogout }) => {
               </div>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-[1fr_220px]">
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(10rem,14rem)]">
               <Input
                 leftIcon={Search}
                 value={search}
@@ -519,12 +525,12 @@ const AdminManageQuizzes = ({ onLogout }) => {
         {deleteTarget?.sessionStatus === 'live' ? (
           <p className="mt-3 text-sm text-rose-300">This quiz is live. End it from Live Control before deleting.</p>
         ) : (
-          <label className="mt-4 flex items-start gap-3 text-sm text-slate-300">
+          <label className="mt-4 flex min-h-[3rem] cursor-pointer items-start gap-3 text-sm text-white">
             <input
               type="checkbox"
               checked={purgeParticipants}
               onChange={(e) => setPurgeParticipants(e.target.checked)}
-              className="mt-1 accent-cyan-500"
+              className="mt-0.5 h-5 w-5 shrink-0 accent-cyan-500"
             />
             <span>Also permanently remove live participant attempt records (submitted results will be lost).</span>
           </label>

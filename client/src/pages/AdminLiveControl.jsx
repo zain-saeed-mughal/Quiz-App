@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Play,
   Square,
@@ -19,6 +19,7 @@ import {
   Radio,
   Gamepad2,
   DoorOpen,
+  BarChart3,
 } from 'lucide-react';
 import AppShell from '../components/AppShell';
 import Card from '../components/ui/Card';
@@ -42,7 +43,7 @@ const Toggle = ({ checked, onChange, disabled }) => (
     aria-checked={checked}
     disabled={disabled}
     onClick={() => onChange(!checked)}
-    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
+    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 disabled:cursor-not-allowed disabled:opacity-50 ${
       checked ? 'bg-cyan-500' : 'bg-slate-700'
     }`}
   >
@@ -55,6 +56,7 @@ const Toggle = ({ checked, onChange, disabled }) => (
 );
 
 const AdminLiveControl = ({ socket, onLogout }) => {
+  const navigate = useNavigate();
   const reduced = usePrefersReducedMotion();
   const [quizzes, setQuizzes] = useState([]);
   const [quizzesLoading, setQuizzesLoading] = useState(true);
@@ -107,6 +109,23 @@ const AdminLiveControl = ({ socket, onLogout }) => {
       if (showSpinner) setDashboardLoading(false);
     }
   }, []);
+
+  const handleRefresh = useCallback(async () => {
+    setBusy('refresh');
+    try {
+      await loadQuizzes();
+      if (selectedQuizId) {
+        await loadDashboard(selectedQuizId, { showSpinner: true });
+        toast.success('Live data refreshed');
+      } else {
+        toast.success('Quiz list refreshed');
+      }
+    } catch {
+      toast.error('Refresh failed');
+    } finally {
+      setBusy('');
+    }
+  }, [loadQuizzes, loadDashboard, selectedQuizId]);
 
   useEffect(() => {
     loadQuizzes();
@@ -251,8 +270,14 @@ const AdminLiveControl = ({ socket, onLogout }) => {
                   </option>
                 ))}
               </Select>
-              <Button variant="secondary" onClick={() => loadDashboard(selectedQuizId, { showSpinner: true })} disabled={!selectedQuizId} className="w-full sm:w-auto">
-                <RefreshCw className="h-4 w-4" /> Refresh
+              <Button
+                variant="secondary"
+                onClick={handleRefresh}
+                loading={busy === 'refresh' || quizzesLoading}
+                disabled={busy === 'refresh'}
+                className="w-full sm:w-auto"
+              >
+                <RefreshCw className={`h-4 w-4 ${busy === 'refresh' ? 'animate-spin' : ''}`} /> Refresh
               </Button>
             </div>
           </div>
@@ -293,6 +318,8 @@ const AdminLiveControl = ({ socket, onLogout }) => {
               icon={Gamepad2}
               title="No quizzes yet"
               description="Create a quiz first, then come back here to run its live session."
+              actionLabel="Create Quiz"
+              onAction={() => navigate('/admin/create')}
             />
           )}
         </div>
@@ -304,7 +331,7 @@ const AdminLiveControl = ({ socket, onLogout }) => {
             ) : (
               <Card className="relative overflow-hidden">
                 <div className="flex flex-col gap-5">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+                  <div className="grid grid-cols-1 gap-3 sm:flex sm:flex-row sm:flex-wrap sm:items-center">
                     {canOpenLobby ? (
                       <Button onClick={openLobby} loading={busy === 'link'} className="w-full sm:w-auto">
                         <DoorOpen className="h-4 w-4" /> Open Lobby / Generate Link
@@ -327,22 +354,33 @@ const AdminLiveControl = ({ socket, onLogout }) => {
                       <Square className="h-4 w-4" /> End Quiz
                     </Button>
                     <Link
-                      to={`/admin/participants?quizId=${selectedQuizId}`}
-                      className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-600 bg-slate-900/80 px-4 py-2.5 text-sm font-semibold text-slate-100 transition hover:border-cyan-500/60 hover:text-cyan-200 sm:w-auto"
+                      to={`/admin/participants?quizId=${encodeURIComponent(selectedQuizId)}`}
+                      className="link-chip !border-cyan-500/40 !bg-cyan-950/30 !text-cyan-100 hover:!border-cyan-400/70 hover:!text-cyan-50"
                     >
-                      <Users className="h-4 w-4" /> Participant list
+                      <Users className="h-4 w-4" /> This quiz · Participants
+                    </Link>
+                    <Link
+                      to={`/admin/results?quizId=${encodeURIComponent(selectedQuizId)}`}
+                      className="link-chip !border-cyan-500/40 !bg-cyan-950/30 !text-cyan-100 hover:!border-cyan-400/70 hover:!text-cyan-50"
+                    >
+                      <BarChart3 className="h-4 w-4" /> This quiz · Results
                     </Link>
                   </div>
 
                   <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
                     <div>
-                      <p className="text-sm font-medium text-slate-200">Allow late joining</p>
+                      <p className="text-sm font-medium text-white">Allow late joining</p>
                       <p className="mt-0.5 text-xs text-slate-500">Let participants join after the quiz has started.</p>
                     </div>
                     <Toggle checked={allowLateJoin} onChange={toggleLateJoin} disabled={sessionStatus === 'draft' && !joinUrl} />
                   </div>
 
-                  {joinUrl && sessionStatus !== 'ended' ? <JoinLinkTools joinUrl={joinUrl} /> : null}
+                  {joinUrl && sessionStatus !== 'ended' ? (
+                    <JoinLinkTools
+                      joinUrl={joinUrl}
+                      joinPath={dashboard?.joinPath || dashboard?.quiz?.joinPath}
+                    />
+                  ) : null}
 
                   {sessionStatus === 'lobby_open' && stats.totalJoined < 1 ? (
                     <p className="flex items-center gap-2 rounded-2xl border border-amber-800/40 bg-amber-950/20 px-4 py-3 text-sm text-amber-300">
@@ -358,11 +396,11 @@ const AdminLiveControl = ({ socket, onLogout }) => {
                 <h4 className="text-lg font-semibold text-white">Live dashboard</h4>
                 <Badge tone={stats.totalJoined ? 'cyan' : 'slate'}>{n(stats.totalJoined)} joined</Badge>
               </div>
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-2.5 min-[380px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
                 {statTiles.map(([label, value, Icon]) => (
                   <div key={label} className="rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5">
-                    <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-slate-500">
-                      <Icon className="h-3.5 w-3.5" /> {label}
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                      <Icon className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{label}</span>
                     </div>
                     <p className="mt-1.5 text-lg font-semibold text-white sm:text-xl">{value}</p>
                   </div>
@@ -374,7 +412,7 @@ const AdminLiveControl = ({ socket, onLogout }) => {
           <aside className="space-y-6">
             <Card>
               <h4 className="text-lg font-semibold text-white">{selectedQuiz?.title || 'Session flow'}</h4>
-              <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm text-slate-300">
+              <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm text-white">
                 <li>Publish a quiz to auto-generate the join URL and QR.</li>
                 <li>Participants join with name, email, and campaign.</li>
                 <li>They accept rules, then wait in the lobby.</li>
@@ -394,16 +432,16 @@ const AdminLiveControl = ({ socket, onLogout }) => {
         size="sm"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setConfirmStartOpen(false)} disabled={busy === 'start'}>
+            <Button variant="secondary" className="w-full sm:w-auto" onClick={() => setConfirmStartOpen(false)} disabled={busy === 'start'}>
               Cancel
             </Button>
-            <Button variant="success" onClick={startLive} loading={busy === 'start'}>
+            <Button variant="success" className="w-full sm:w-auto" onClick={startLive} loading={busy === 'start'}>
               <Play className="h-4 w-4" /> Start Quiz
             </Button>
           </>
         }
       >
-        <div className="space-y-2 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 text-sm text-slate-300">
+        <div className="space-y-2 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 text-sm text-white">
           <p className="flex items-center justify-between">
             <span className="text-slate-500">Participants joined</span>
             <span className="font-semibold text-white">{n(stats.totalJoined)}</span>

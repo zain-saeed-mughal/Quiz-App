@@ -69,7 +69,7 @@ const QuizCountdown = ({ onComplete, soundEnabled = true }) => {
   }, [phase, count]);
 
   return (
-    <div className="relative flex min-h-[calc(100vh-80px)] items-center justify-center overflow-hidden bg-slate-950 px-4">
+    <div className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden bg-slate-950 px-4 safe-pb">
       <div className="pointer-events-none absolute inset-0">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(34,211,238,0.18),transparent_35%),radial-gradient(circle_at_80%_30%,rgba(59,130,246,0.16),transparent_30%),radial-gradient(circle_at_50%_80%,rgba(14,165,233,0.12),transparent_40%)]" />
         <div className="absolute inset-0 opacity-30" style={{ backgroundImage: 'linear-gradient(rgba(148,163,184,0.08) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.08) 1px, transparent 1px)', backgroundSize: '48px 48px' }} />
@@ -92,14 +92,15 @@ const QuizCountdown = ({ onComplete, soundEnabled = true }) => {
       <button
         type="button"
         onClick={() => setMuted((m) => !m)}
-        className="absolute right-6 top-6 z-20 rounded-full border border-slate-700 bg-slate-900/80 p-3 text-slate-200 backdrop-blur"
+        className="absolute z-20 rounded-full border border-slate-700 bg-slate-900/80 p-3 text-white backdrop-blur"
+        style={{ top: 'max(1rem, env(safe-area-inset-top))', right: 'max(1rem, env(safe-area-inset-right))' }}
         aria-label="Toggle sound"
       >
         {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
       </button>
 
       <div className="relative z-10 flex flex-col items-center">
-        <div className="relative mb-10 flex h-52 w-52 items-center justify-center">
+        <div className="relative mb-8 flex h-40 w-40 items-center justify-center sm:mb-10 sm:h-52 sm:w-52">
           <svg className="absolute inset-0 -rotate-90" viewBox="0 0 120 120">
             <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(51,65,85,0.8)" strokeWidth="6" />
             <motion.circle
@@ -133,7 +134,7 @@ const QuizCountdown = ({ onComplete, soundEnabled = true }) => {
                 className="text-center"
               >
                 <p className="text-xs uppercase tracking-[0.4em] text-cyan-300">Initialize</p>
-                <h2 className="mt-3 text-3xl font-semibold text-white">Get Ready</h2>
+                <h2 className="mt-3 text-2xl font-semibold text-white sm:text-3xl">Get Ready</h2>
               </motion.div>
             )}
             {phase === 'count' && (
@@ -143,7 +144,7 @@ const QuizCountdown = ({ onComplete, soundEnabled = true }) => {
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 1.25 }}
                 transition={{ type: 'spring', stiffness: 260, damping: 18 }}
-                className="text-7xl font-bold text-cyan-300 drop-shadow-[0_0_25px_rgba(34,211,238,0.55)]"
+                className="text-6xl font-bold text-cyan-300 drop-shadow-[0_0_25px_rgba(34,211,238,0.55)] sm:text-7xl"
               >
                 {count}
               </motion.div>
@@ -154,14 +155,14 @@ const QuizCountdown = ({ onComplete, soundEnabled = true }) => {
                 initial={{ opacity: 0, scale: 0.5 }}
                 animate={{ opacity: 1, scale: 1.05 }}
                 exit={{ opacity: 0 }}
-                className="text-6xl font-bold tracking-widest text-white drop-shadow-[0_0_30px_rgba(56,189,248,0.7)]"
+                className="text-5xl font-bold tracking-wider text-white drop-shadow-[0_0_30px_rgba(56,189,248,0.7)] sm:text-6xl sm:tracking-widest"
               >
                 GO!
               </motion.div>
             )}
           </AnimatePresence>
         </div>
-        <p className="text-sm text-slate-400">Neural session syncing · stay focused</p>
+        <p className="px-4 text-center text-sm text-slate-400">Neural session syncing · stay focused</p>
       </div>
     </div>
   );

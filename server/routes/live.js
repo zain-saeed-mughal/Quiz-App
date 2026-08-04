@@ -1,5 +1,6 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const rateLimit = require('express-rate-limit');
 const auth = require('../middleware/auth');
 const participantAuth = require('../middleware/participantAuth');
@@ -459,10 +460,17 @@ router.post('/participant/submit', submitLimiter, participantAuth, async (req, r
 
 router.post('/participant/heartbeat', participantAuth, async (req, res) => {
   try {
+    const wasOnline = req.participant.connectionStatus === 'online';
     req.participant.lastHeartbeat = new Date();
     req.participant.connectionStatus = 'online';
     await req.participant.save();
-    res.json({ ok: true });
+
+    if (!wasOnline) {
+      const io = req.app.get('io');
+      await emitLiveStats(io, req.participant.quiz);
+    }
+
+    res.json({ ok: true, connectionStatus: 'online' });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -738,10 +746,22 @@ router.get('/admin/participants', auth, async (req, res) => {
     const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 20));
     const search = String(req.query.search || '').trim();
     const skip = (page - 1) * limit;
+    const quizIdRaw = String(req.query.quizId || '').trim();
+    const quizObjectId =
+      quizIdRaw && mongoose.Types.ObjectId.isValid(quizIdRaw)
+        ? new mongoose.Types.ObjectId(quizIdRaw)
+        : null;
 
-    const activeQuizIds = await Quiz.find(notDeletedFilter()).distinct('_id');
-    const filter = { quiz: { $in: activeQuizIds } };
-    if (req.query.quizId) filter.quiz = req.query.quizId;
+    let filter = {};
+    if (quizObjectId) {
+      // Scoped to one quiz (from Live Control / Manage Quizzes)
+      filter.quiz = quizObjectId;
+    } else {
+      // Overall Participants section — all active quizzes
+      const activeQuizIds = await Quiz.find(notDeletedFilter()).distinct('_id');
+      filter.quiz = { $in: activeQuizIds };
+    }
+
     if (req.query.campaign && CAMPAIGN_OPTIONS.includes(req.query.campaign)) filter.campaign = req.query.campaign;
     if (req.query.connectionStatus) {
       if (req.query.connectionStatus === 'offline') {
@@ -765,7 +785,14 @@ router.get('/admin/participants', auth, async (req, res) => {
       LiveParticipant.countDocuments(filter),
     ]);
 
-    res.json({ items, page, limit, total, totalPages: Math.ceil(total / limit) || 1 });
+    res.json({
+      items,
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit) || 1,
+      quizId: quizObjectId ? String(quizObjectId) : null,
+    });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

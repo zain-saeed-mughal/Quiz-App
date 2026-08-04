@@ -189,7 +189,7 @@ const QuestionCard = React.forwardRef(function QuestionCard(
                         className={`flex cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3 text-sm transition ${
                           question.correctIndex === optIndex
                             ? 'border-cyan-500 bg-cyan-500/10 text-cyan-200'
-                            : 'border-slate-700 bg-navy-900/70 text-slate-300 hover:border-cyan-500/50'
+                            : 'border-slate-700 bg-navy-900/70 text-white hover:border-cyan-500/50'
                         }`}
                       >
                         <input
@@ -199,7 +199,7 @@ const QuestionCard = React.forwardRef(function QuestionCard(
                           onChange={() => onSelectCorrect(index, optIndex)}
                           className="h-4 w-4 shrink-0 accent-cyan-500"
                         />
-                        <span className="truncate">{option.trim() || `Option ${optIndex + 1}`}</span>
+                        <span className="min-w-0 flex-1 break-words">{option.trim() || `Option ${optIndex + 1}`}</span>
                       </label>
                     ))}
                   </div>
@@ -263,6 +263,17 @@ const AdminCreateQuiz = ({ onLogout }) => {
     if (!inView) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [activeQuestion]);
 
+  // Keep the active editor in range whenever the question list shrinks
+  useEffect(() => {
+    if (!form.questions.length) {
+      if (activeQuestion !== 0) setActiveQuestion(0);
+      return;
+    }
+    if (activeQuestion > form.questions.length - 1) {
+      setActiveQuestion(form.questions.length - 1);
+    }
+  }, [form.questions.length, activeQuestion]);
+
   const updateForm = (patch) => {
     setForm((prev) => ({ ...prev, ...patch }));
     setDirty(true);
@@ -323,10 +334,11 @@ const AdminCreateQuiz = ({ onLogout }) => {
     setDirty(true);
   };
 
-  const handleQuestionCount = (value) => {
-    const count = Math.max(1, Math.min(50, Number(value) || 1));
+  const applyQuestionCount = (rawCount) => {
+    const count = Math.max(1, Math.min(50, Math.floor(Number(rawCount)) || 1));
     setForm((prev) => {
       const questions = [...prev.questions];
+      if (questions.length === count && prev.questionCount === count) return prev;
       if (questions.length < count) {
         return {
           ...prev,
@@ -337,7 +349,28 @@ const AdminCreateQuiz = ({ onLogout }) => {
       return { ...prev, questionCount: count, questions: questions.slice(0, count) };
     });
     setDirty(true);
-    if (activeQuestion >= count) setActiveQuestion(Math.max(0, count - 1));
+    setActiveQuestion((prev) => (prev >= count ? Math.max(0, count - 1) : prev));
+  };
+
+  /** Keep input editable while empty; as soon as a valid 1–50 value is typed/spun, resize editors. */
+  const handleQuestionCountChange = (value) => {
+    if (value === '') {
+      setForm((prev) => ({ ...prev, questionCount: '' }));
+      setDirty(true);
+      return;
+    }
+    if (!/^\d{1,2}$/.test(value)) return;
+    const num = Number(value);
+    if (num < 1) {
+      setForm((prev) => ({ ...prev, questionCount: value }));
+      setDirty(true);
+      return;
+    }
+    applyQuestionCount(Math.min(50, num));
+  };
+
+  const handleQuestionCountBlur = () => {
+    applyQuestionCount(form.questionCount === '' ? 1 : form.questionCount);
   };
 
   const addQuestion = () => {
@@ -498,13 +531,15 @@ const AdminCreateQuiz = ({ onLogout }) => {
   const handleLogout = onLogout || (() => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    sessionStorage.removeItem('token');
+    sessionStorage.removeItem('user');
     window.location.reload();
   });
 
   return (
     <AppShell active="create" title="Create Quiz" onLogout={handleLogout}>
-      <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
-        <div className="space-y-6 pb-28 xl:pb-6">
+      <div className="grid items-start gap-6 pb-28 xl:grid-cols-[1fr_320px] xl:pb-0">
+        <div className="min-w-0 space-y-6">
           <Card>
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -563,17 +598,25 @@ const AdminCreateQuiz = ({ onLogout }) => {
               </FormField>
             </div>
 
-            <div className="mt-4 grid gap-4 lg:grid-cols-2">
-              <FormField label="Number of Questions" error={errors.questionCount} hint="1-50">
+            <div className="mt-4 grid gap-4 lg:grid-cols-2 lg:items-end">
+              <FormField label="Number of Questions" error={errors.questionCount}>
                 <Input
                   type="number"
                   min={1}
                   max={50}
+                  inputMode="numeric"
                   value={form.questionCount}
-                  onChange={(e) => handleQuestionCount(e.target.value)}
+                  onChange={(e) => handleQuestionCountChange(e.target.value)}
+                  onBlur={handleQuestionCountBlur}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      e.currentTarget.blur();
+                    }
+                  }}
                 />
               </FormField>
-              <FormField label="Seconds per Question" error={errors.timePerQuestion} hint="Default 15">
+              <FormField label="Seconds per Question" error={errors.timePerQuestion}>
                 <Input
                   type="number"
                   min={5}
@@ -597,7 +640,7 @@ const AdminCreateQuiz = ({ onLogout }) => {
             </div>
 
             <div className="mb-5 flex items-center gap-3">
-              <ProgressBar value={completedCount} max={form.questions.length} className="flex-1" />
+              <ProgressBar value={completedCount} max={Math.max(1, form.questions.length)} className="flex-1" />
               <span className="shrink-0 text-xs font-medium text-slate-400">
                 {completedCount}/{form.questions.length} ready
               </span>
@@ -615,7 +658,7 @@ const AdminCreateQuiz = ({ onLogout }) => {
                       className={`flex shrink-0 items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left text-sm transition lg:w-full ${
                         activeQuestion === idx
                           ? 'bg-cyan-600/15 text-cyan-300'
-                          : 'bg-slate-950 text-slate-200 hover:bg-slate-900'
+                          : 'bg-slate-950 text-white hover:bg-slate-900'
                       }`}
                     >
                       <span>{item.label}</span>
@@ -628,7 +671,7 @@ const AdminCreateQuiz = ({ onLogout }) => {
                   ))}
                 </div>
 
-                <div className="mt-3 hidden gap-2 lg:flex">
+                <div className="mt-3 flex gap-2">
                   <Button variant="secondary" size="sm" className="flex-1" onClick={prevQuestion} disabled={activeQuestion === 0}>
                     <ChevronLeft className="h-4 w-4" /> Prev
                   </Button>
@@ -645,27 +688,35 @@ const AdminCreateQuiz = ({ onLogout }) => {
               </div>
 
               <div className="space-y-4">
-                {form.questions.map((question, index) =>
-                  index === activeQuestion ? (
-                    <QuestionCard
-                      key={index}
-                      ref={(el) => {
-                        questionRefs.current[index] = el;
-                      }}
-                      question={question}
-                      index={index}
-                      total={form.questions.length}
-                      active
-                      collapsed={collapsed.has(index)}
-                      errors={errors}
-                      onToggleCollapse={toggleCollapse}
-                      onChangeText={updateQuestionText}
-                      onChangeOption={updateOption}
-                      onSelectCorrect={selectCorrectAnswer}
-                      onDuplicate={duplicateQuestion}
-                      onDelete={deleteQuestion}
-                    />
-                  ) : null
+                {form.questions.length ? (
+                  (() => {
+                    const safeIndex = Math.min(Math.max(0, activeQuestion), form.questions.length - 1);
+                    const question = form.questions[safeIndex];
+                    return (
+                      <QuestionCard
+                        key={`q-${safeIndex}-${form.questions.length}`}
+                        ref={(el) => {
+                          questionRefs.current[safeIndex] = el;
+                        }}
+                        question={question}
+                        index={safeIndex}
+                        total={form.questions.length}
+                        active
+                        collapsed={collapsed.has(safeIndex)}
+                        errors={errors}
+                        onToggleCollapse={toggleCollapse}
+                        onChangeText={updateQuestionText}
+                        onChangeOption={updateOption}
+                        onSelectCorrect={selectCorrectAnswer}
+                        onDuplicate={duplicateQuestion}
+                        onDelete={deleteQuestion}
+                      />
+                    );
+                  })()
+                ) : (
+                  <div className="rounded-2xl border border-dashed border-slate-700 bg-slate-950/50 px-4 py-10 text-center">
+                    <p className="text-sm text-slate-400">Set the number of questions above, or tap Add Question.</p>
+                  </div>
                 )}
 
                 <div className="flex gap-2 lg:hidden">
@@ -676,7 +727,7 @@ const AdminCreateQuiz = ({ onLogout }) => {
                     variant="secondary"
                     className="flex-1"
                     onClick={nextQuestion}
-                    disabled={activeQuestion === form.questions.length - 1}
+                    disabled={activeQuestion === form.questions.length - 1 || form.questions.length === 0}
                   >
                     Next <ChevronRight className="h-4 w-4" />
                   </Button>
@@ -699,26 +750,26 @@ const AdminCreateQuiz = ({ onLogout }) => {
               </div>
               {publishedQuiz.joinUrl ? (
                 <div className="mt-6">
-                  <JoinLinkTools joinUrl={publishedQuiz.joinUrl} />
+                  <JoinLinkTools joinUrl={publishedQuiz.joinUrl} joinPath={publishedQuiz.joinPath} />
                 </div>
               ) : null}
             </Card>
           ) : null}
         </div>
 
-        <aside className="space-y-6">
+        <aside className="w-full space-y-6">
           <Card>
             <p className="text-xs uppercase tracking-[0.3em] text-slate-500">Quiz summary</p>
             <div className="mt-6 space-y-4">
-              <div className="flex items-center justify-between text-sm text-slate-300">
+              <div className="flex items-center justify-between gap-3 text-sm text-white">
                 <span>Campaign</span>
-                <span className="font-medium text-white">{form.campaign || '—'}</span>
+                <span className="min-w-0 truncate text-right font-medium text-white">{form.campaign || '—'}</span>
               </div>
-              <div className="flex items-center justify-between text-sm text-slate-300">
+              <div className="flex items-center justify-between text-sm text-white">
                 <span>Questions</span>
                 <span className="font-medium text-white">{form.questions.length}</span>
               </div>
-              <div className="flex items-center justify-between text-sm text-slate-300">
+              <div className="flex items-center justify-between gap-3 text-sm text-white">
                 <span>Seconds per question</span>
                 <span className="font-medium text-white">{form.timePerQuestion || '—'}</span>
               </div>
@@ -732,16 +783,16 @@ const AdminCreateQuiz = ({ onLogout }) => {
           <Card>
             <p className="text-xs uppercase tracking-[0.3em] text-slate-500">Validation summary</p>
             {readyToPublish ? (
-              <p className="mt-4 flex items-center gap-2 text-sm text-emerald-300">
-                <CheckCircle2 className="h-4 w-4" /> Everything looks good — ready to publish.
+              <p className="mt-4 flex items-start gap-2 text-sm text-emerald-300">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> Everything looks good — ready to publish.
               </p>
             ) : (
               <div className="mt-4 space-y-3">
                 {topLevelIssues.length ? (
                   <ul className="space-y-2">
                     {topLevelIssues.map((issue) => (
-                      <li key={issue} className="flex items-center gap-2 text-sm text-amber-300">
-                        <AlertCircle className="h-4 w-4 shrink-0" /> {issue}
+                      <li key={issue} className="flex items-start gap-2 text-sm text-amber-300">
+                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {issue}
                       </li>
                     ))}
                   </ul>
@@ -772,7 +823,7 @@ const AdminCreateQuiz = ({ onLogout }) => {
 
           <Card>
             <p className="text-xs uppercase tracking-[0.3em] text-slate-500">Quick tips</p>
-            <ul className="mt-4 space-y-3 text-sm text-slate-300">
+            <ul className="mt-4 space-y-3 text-sm text-white">
               <li>• Use clear question wording.</li>
               <li>• Keep all four options meaningful.</li>
               <li>• Select only one correct answer.</li>
@@ -783,7 +834,7 @@ const AdminCreateQuiz = ({ onLogout }) => {
       </div>
 
       <div
-        className="sticky bottom-0 z-20 mt-6 -mx-3 border-t border-slate-800 bg-navy-950/95 px-3 py-4 backdrop-blur-xl safe-px sm:-mx-6 sm:px-6 xl:mx-0 xl:rounded-3xl xl:border xl:px-6"
+        className="sticky bottom-0 z-20 mt-6 border-t border-slate-800 bg-navy-950/95 px-[max(0.75rem,env(safe-area-inset-left))] py-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-xl sm:px-6 xl:mx-0 xl:rounded-3xl xl:border xl:px-6"
         style={{ overflowAnchor: 'none' }}
       >
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">

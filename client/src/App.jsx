@@ -3,7 +3,7 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import BrandLogo from './components/BrandLogo';
 import BaliTechMark from './components/BaliTechMark';
-import { api, authHeaders, createSocket } from './lib/api';
+import { api, authHeaders, createSocket, clearAuthSession, getAuthToken, setAuthSession } from './lib/api';
 
 import LoginPage from './pages/LoginPage';
 import AdminDashboardHome from './pages/AdminDashboardHome';
@@ -34,7 +34,7 @@ const App = () => {
   }, [location.pathname]);
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
+    const token = getAuthToken();
     if (!token) {
       setLoading(false);
       return;
@@ -46,17 +46,16 @@ const App = () => {
         const nextUser = res.data.user || res.data;
         const normalized = { ...nextUser, id: nextUser.id || nextUser._id };
         if (normalized.role !== 'admin') {
-          localStorage.removeItem('token');
-          localStorage.removeItem('user');
+          clearAuthSession();
           return;
         }
         setUser(normalized);
-        localStorage.setItem('user', JSON.stringify(normalized));
+        const remember = localStorage.getItem('rememberAdmin') !== '0';
+        setAuthSession(token, normalized, remember);
         socket.emit('registerAdmin', normalized.id);
       })
       .catch(() => {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
+        clearAuthSession();
       })
       .finally(() => setLoading(false));
   }, []);
@@ -76,28 +75,36 @@ const App = () => {
   }
 
   const logout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    clearAuthSession();
     setUser(null);
   };
 
   return (
-    <div className="min-h-screen bg-navy-950 text-slate-100">
+    <div className={isJoinRoute || location.pathname === '/login' ? 'text-[color:var(--text-primary)]' : 'page-bg min-h-screen text-[color:var(--text-primary)]'}>
       <Toaster
         position="top-center"
+        containerStyle={{
+          top: 'max(0.75rem, env(safe-area-inset-top))',
+        }}
         toastOptions={{
-          className: 'text-sm',
+          className: 'text-sm !rounded-2xl !shadow-lg',
           style: {
-            background: '#0a1628',
-            color: '#f8fafc',
-            border: '1px solid rgba(148,163,184,0.2)',
-            maxWidth: '92vw',
+            background: 'var(--bg-elevated)',
+            color: 'var(--text-primary)',
+            border: '1px solid var(--border-subtle)',
+            maxWidth: 'min(92vw, 24rem)',
+          },
+          success: {
+            iconTheme: { primary: '#22d3ee', secondary: '#0f172a' },
+          },
+          error: {
+            iconTheme: { primary: '#fb7185', secondary: '#0f172a' },
           },
         }}
       />
       {!isJoinRoute && !isAdminRoute && location.pathname === '/login' ? null : null}
       {!isJoinRoute && !isAdminRoute && location.pathname !== '/login' ? (
-        <nav className="border-b border-slate-800 bg-navy-900/80 backdrop-blur">
+        <nav className="topbar-surface">
           <div className="mx-auto max-w-7xl px-4 py-3 sm:py-4">
             <BrandLogo size="sm" />
           </div>

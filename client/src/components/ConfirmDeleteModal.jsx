@@ -24,10 +24,10 @@ const ConfirmDeleteModal = ({
     size="sm"
     footer={
       <>
-        <Button variant="secondary" onClick={onCancel} disabled={busy}>
+        <Button variant="secondary" className="w-full sm:w-auto" onClick={onCancel} disabled={busy}>
           Cancel
         </Button>
-        <Button variant="danger" onClick={onConfirm} disabled={busy || disabled} loading={busy}>
+        <Button variant="danger" className="w-full sm:w-auto" onClick={onConfirm} disabled={busy || disabled} loading={busy}>
           {Icon ? <Icon className="h-4 w-4" /> : null}
           {busy ? busyLabel || `${confirmLabel}...` : confirmLabel}
         </Button>

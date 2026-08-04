@@ -2,8 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  Wifi,
-  WifiOff,
   Users,
   User,
   Mail,
@@ -36,32 +34,68 @@ const CAMPAIGNS = ['Medicare', 'B2B', 'B2C'];
 const storageKey = (code) => `liveParticipant:${String(code).toUpperCase()}`;
 const activeKey = (code) => `liveActive:${String(code).toUpperCase()}`;
 
-const PageBackdrop = ({ children, particles = false, particleCount = 16 }) => (
-  <div className="page-bg relative overflow-hidden">
-    <div className="absolute inset-0 bg-quiz-radial" />
-    <div
-      className="pointer-events-none absolute inset-0 opacity-40"
-      style={{
-        backgroundImage:
-          'linear-gradient(rgba(148,163,184,0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.07) 1px, transparent 1px)',
-        backgroundSize: '44px 44px',
-        maskImage: 'radial-gradient(ellipse at center, black 15%, transparent 72%)',
-      }}
-    />
-    {particles ? <BackgroundParticles count={particleCount} /> : null}
-    <div className="relative z-10">{children}</div>
-  </div>
-);
+const AmbientOrbs = ({ reduced }) => {
+  if (reduced) return null;
+
+  const orbs = [
+    { className: 'bg-cyan-400/25', size: 420, left: '-8%', top: '-12%', duration: 18, x: [0, 40, -20, 0], y: [0, 30, 50, 0] },
+    { className: 'bg-orange-400/20', size: 360, left: '62%', top: '55%', duration: 22, x: [0, -35, 20, 0], y: [0, -40, 15, 0] },
+    { className: 'bg-blue-500/20', size: 300, left: '70%', top: '-6%', duration: 16, x: [0, -25, 10, 0], y: [0, 45, 20, 0] },
+    { className: 'bg-cyan-300/15', size: 260, left: '10%', top: '68%', duration: 20, x: [0, 30, -15, 0], y: [0, -25, 10, 0] },
+  ];
+
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+      {orbs.map((orb, i) => (
+        <motion.div
+          key={i}
+          className={`absolute rounded-full blur-3xl ${orb.className}`}
+          style={{ width: orb.size, height: orb.size, left: orb.left, top: orb.top }}
+          animate={{ x: orb.x, y: orb.y, scale: [1, 1.12, 0.94, 1] }}
+          transition={{ duration: orb.duration, repeat: Infinity, ease: 'easeInOut' }}
+        />
+      ))}
+      <motion.div
+        className="absolute inset-0 opacity-[0.35]"
+        style={{
+          background:
+            'radial-gradient(circle at 30% 20%, rgba(34,211,238,0.18), transparent 42%), radial-gradient(circle at 78% 70%, rgba(245,130,32,0.14), transparent 40%)',
+        }}
+        animate={{ opacity: [0.25, 0.45, 0.3, 0.25] }}
+        transition={{ duration: 10, repeat: Infinity, ease: 'easeInOut' }}
+      />
+    </div>
+  );
+};
+
+const PageBackdrop = ({ children, particles = true, particleCount = 22 }) => {
+  const reduced = usePrefersReducedMotion();
+
+  return (
+    <div className="page-bg relative min-h-[100dvh] overflow-x-hidden">
+      <AmbientOrbs reduced={reduced} />
+      <div
+        className="pointer-events-none absolute inset-0 opacity-30"
+        style={{
+          backgroundImage:
+            'linear-gradient(rgba(148,163,184,0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.07) 1px, transparent 1px)',
+          backgroundSize: '44px 44px',
+          maskImage: 'radial-gradient(ellipse at center, black 18%, transparent 75%)',
+        }}
+      />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-navy-950/80 to-transparent" />
+      {particles && !reduced ? <BackgroundParticles count={particleCount} /> : null}
+      <div className="relative z-10 pl-[max(0px,env(safe-area-inset-left))] pr-[max(0px,env(safe-area-inset-right))]">
+        {children}
+      </div>
+    </div>
+  );
+};
 
 const ConnectionBadge = ({ connected }) => (
-  <span
-    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
-      connected ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'
-    }`}
-  >
-    {connected ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
+  <Badge tone={connected ? 'emerald' : 'rose'} size="md" dot pulse={connected}>
     {connected ? 'Connected' : 'Reconnecting'}
-  </span>
+  </Badge>
 );
 
 const ConfettiBurst = ({ count = 26 }) => {
@@ -348,11 +382,15 @@ const JoinQuizPage = ({ socket }) => {
   useEffect(() => {
     if (!socket || !quiz?.id || !participant?.id || !participant?.rulesAcceptedAt) return undefined;
 
-    socket.emit('joinLiveQuizRoom', {
-      quizId: quiz.id,
-      role: 'participant',
-      participantId: participant.id,
-    });
+    const joinRoom = () => {
+      socket.emit('joinLiveQuizRoom', {
+        quizId: quiz.id,
+        role: 'participant',
+        participantId: participant.id,
+      });
+      socket.emit('participantHeartbeat', { participantId: participant.id, quizId: quiz.id });
+      api.post(`${API}/participant/heartbeat`, {}, { headers }).catch(() => {});
+    };
 
     const onLobby = (payload) => {
       if (typeof payload.joinedCount === 'number') setJoinedCount(payload.joinedCount);
@@ -377,17 +415,22 @@ const JoinQuizPage = ({ socket }) => {
       }
     };
 
+    joinRoom();
+    // After network blips, re-mark online and rejoin rooms
+    socket.on('connect', joinRoom);
     socket.on('lobbyUpdate', onLobby);
     socket.on('quizGoLive', onGoLive);
     socket.on('quizEnded', onEnded);
 
     const heartbeat = setInterval(() => {
+      if (!socket.connected) return;
       socket.emit('participantHeartbeat', { participantId: participant.id, quizId: quiz.id });
       api.post(`${API}/participant/heartbeat`, {}, { headers }).catch(() => {});
     }, 15000);
 
     return () => {
       socket.emit('leaveLiveQuizRoom', { quizId: quiz.id, participantId: participant.id });
+      socket.off('connect', joinRoom);
       socket.off('lobbyUpdate', onLobby);
       socket.off('quizGoLive', onGoLive);
       socket.off('quizEnded', onEnded);
@@ -544,7 +587,7 @@ const JoinQuizPage = ({ socket }) => {
   if (loading || phase === 'loading') {
     return (
       <PageBackdrop>
-        <div className="flex min-h-screen items-center justify-center px-4">
+        <div className="flex min-h-[100dvh] items-center justify-center px-4">
           <div className="text-center">
             <BrandLogo size="lg" className="justify-center" />
             <div className="mt-6 flex items-center justify-center gap-3 text-slate-400">
@@ -560,7 +603,7 @@ const JoinQuizPage = ({ socket }) => {
   if (phase === 'ended' && errorPage === 'ended') {
     return (
       <PageBackdrop>
-        <div className="flex min-h-screen items-center justify-center px-4 py-10">
+        <div className="flex min-h-[100dvh] items-center justify-center px-4 py-10">
           <motion.div {...fadeUp(reduced)} className="w-full max-w-lg text-center">
             <BrandLogo size="md" className="mb-6 justify-center" />
             <Card glow className="p-6 sm:p-8">
@@ -582,7 +625,7 @@ const JoinQuizPage = ({ socket }) => {
   if (errorPage === 'not_found') {
     return (
       <PageBackdrop>
-        <div className="flex min-h-screen items-center justify-center px-4 py-10">
+        <div className="flex min-h-[100dvh] items-center justify-center px-4 py-10">
           <motion.div {...fadeUp(reduced)} className="w-full max-w-lg text-center">
             <BrandLogo size="md" className="mb-6 justify-center" />
             <Card glow className="p-6 sm:p-8">
@@ -622,7 +665,7 @@ const JoinQuizPage = ({ socket }) => {
     return (
       <PageBackdrop particles>
         {celebrate ? <ConfettiBurst /> : null}
-        <div className="flex min-h-screen items-center justify-center px-3 py-10 sm:px-4">
+        <div className="flex min-h-[100dvh] items-center justify-center px-3 py-10 sm:px-4">
           <motion.div {...fadeUp(reduced)} className="w-full max-w-xl">
             <div className="mb-6 text-center">
               <BrandLogo size="md" className="justify-center" />
@@ -639,11 +682,11 @@ const JoinQuizPage = ({ socket }) => {
                 <ScoreRing percentage={pct} passed={passed} reduced={reduced} />
               </div>
 
-              <p className="text-slate-300">
+              <p className="text-white">
                 {result.score}/{result.totalQuestions} correct
               </p>
 
-              <div className="mt-6 grid grid-cols-2 gap-3 text-left sm:grid-cols-4">
+              <div className="mt-6 grid grid-cols-2 gap-2.5 text-left sm:grid-cols-4 sm:gap-3">
                 <StatMini icon={CheckCircle2} tone="emerald" label="Correct" value={result.correctAnswers} />
                 <StatMini icon={XCircle} tone="rose" label="Incorrect" value={result.wrongAnswers} />
                 <StatMini icon={HelpCircle} tone="amber" label="Unanswered" value={result.unanswered} />
@@ -667,7 +710,7 @@ const JoinQuizPage = ({ socket }) => {
 
     return (
       <PageBackdrop>
-        <div className="flex min-h-screen items-center justify-center px-3 py-6 sm:px-4 sm:py-10">
+        <div className="flex min-h-[100dvh] items-center justify-center px-3 py-6 safe-pb sm:px-4 sm:py-10">
           <motion.div {...fadeUp(reduced)} className="w-full max-w-3xl">
             <div className="mb-4 flex items-center justify-between gap-3">
               <BrandLogo size="sm" />
@@ -685,11 +728,13 @@ const JoinQuizPage = ({ socket }) => {
                 <ProgressBar value={currentIndex} max={questions.length} />
               </div>
 
-              <div className="flex items-start justify-between gap-4">
-                <h1 className="min-w-0 flex-1 font-display text-lg font-semibold text-white sm:text-2xl">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <h1 className="min-w-0 flex-1 break-words font-display text-lg font-semibold text-white sm:text-2xl">
                   {current?.question}
                 </h1>
-                <CircularTimer seconds={timeLeft} total={totalTime} size={72} />
+                <div className="mx-auto shrink-0 sm:mx-0">
+                  <CircularTimer seconds={timeLeft} total={totalTime} size={64} />
+                </div>
               </div>
 
               <div className="mt-6 grid gap-3">
@@ -702,7 +747,7 @@ const JoinQuizPage = ({ socket }) => {
                       disabled={saving}
                       onClick={() => setSelectedOption(option)}
                       whileTap={reduced ? undefined : { scale: 0.98 }}
-                      className={`flex items-center gap-3 rounded-2xl border px-4 py-3.5 text-left text-sm transition sm:py-4 sm:text-base ${
+                      className={`flex min-h-[3.25rem] items-center gap-3 rounded-2xl border px-4 py-3.5 text-left text-base transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 sm:py-4 ${
                         isSelected
                           ? 'border-cyan-400 bg-cyan-500/10 shadow-glow'
                           : 'border-slate-700/80 bg-slate-950/60 hover:border-slate-500'
@@ -710,12 +755,12 @@ const JoinQuizPage = ({ socket }) => {
                     >
                       <span
                         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-sm font-bold ${
-                          isSelected ? 'bg-cyan-400 text-slate-950' : 'bg-slate-800 text-slate-300'
+                          isSelected ? 'bg-cyan-400 text-slate-950' : 'bg-slate-800 text-white'
                         }`}
                       >
                         {letters[idx]}
                       </span>
-                      <span className="min-w-0 flex-1 text-slate-100">{option}</span>
+                      <span className="min-w-0 flex-1 break-words text-white">{option}</span>
                       {isSelected ? <CheckCircle2 className="h-5 w-5 shrink-0 text-cyan-300" /> : null}
                     </motion.button>
                   );
@@ -747,7 +792,7 @@ const JoinQuizPage = ({ socket }) => {
   if (phase === 'rules') {
     return (
       <PageBackdrop>
-        <div className="flex min-h-screen items-center justify-center px-3 py-8 sm:px-4 sm:py-12">
+        <div className="flex min-h-[100dvh] items-center justify-center px-3 py-8 sm:px-4 sm:py-12">
           <motion.div {...fadeUp(reduced)} className="w-full max-w-3xl">
             <div className="mb-6 text-center">
               <BrandLogo size="md" className="justify-center" />
@@ -761,9 +806,14 @@ const JoinQuizPage = ({ socket }) => {
                 </div>
               </div>
               <h1 className="mt-4 font-display text-2xl font-semibold text-white sm:text-3xl">{quiz?.title}</h1>
-              <p className="mt-2 text-sm text-slate-400">
-                Participant: <span className="text-slate-200">{participant?.name || form.name}</span> · Campaign:{' '}
-                <span className="text-slate-200">{participant?.campaign || form.campaign}</span>
+              <p className="mt-2 space-y-1 text-sm text-slate-400 sm:space-y-0">
+                <span className="block sm:inline">
+                  Participant: <span className="text-white">{participant?.name || form.name}</span>
+                </span>
+                <span className="hidden sm:inline"> · </span>
+                <span className="block sm:inline">
+                  Campaign: <span className="break-words text-white">{participant?.campaign || form.campaign}</span>
+                </span>
               </p>
 
               <div className="mt-6 grid gap-5 lg:grid-cols-2">
@@ -771,7 +821,7 @@ const JoinQuizPage = ({ socket }) => {
                   <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-cyan-300">
                     <ShieldCheck className="h-4 w-4" /> Campaign Rules
                   </h2>
-                  <ul className="mt-4 space-y-2.5 text-sm text-slate-300">
+                  <ul className="mt-4 space-y-2.5 text-sm text-white">
                     {campaignRules.length ? (
                       campaignRules.map((rule) => (
                         <li key={rule} className="flex gap-2">
@@ -788,7 +838,7 @@ const JoinQuizPage = ({ socket }) => {
                   <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-emerald-300">
                     <ClipboardList className="h-4 w-4" /> Quiz Rules
                   </h2>
-                  <ul className="mt-4 space-y-2.5 text-sm text-slate-300">
+                  <ul className="mt-4 space-y-2.5 text-sm text-white">
                     {quizRules.length ? (
                       quizRules.map((rule) => (
                         <li key={rule} className="flex gap-2">
@@ -803,12 +853,12 @@ const JoinQuizPage = ({ socket }) => {
                 </div>
               </div>
 
-              <label className="mt-6 flex items-start gap-3 rounded-2xl border border-slate-700 bg-slate-950/60 px-4 py-4 text-sm text-slate-200">
+              <label className="mt-6 flex min-h-[3.25rem] cursor-pointer items-start gap-3 rounded-2xl border border-slate-700 bg-slate-950/60 px-4 py-4 text-sm text-white active:bg-slate-900/80">
                 <input
                   type="checkbox"
                   checked={agreed}
                   onChange={(e) => setAgreed(e.target.checked)}
-                  className="mt-1 h-4 w-4 accent-cyan-500"
+                  className="mt-0.5 h-5 w-5 shrink-0 accent-cyan-500"
                 />
                 <span>I have read and agree to the campaign and quiz rules above.</span>
               </label>
@@ -830,7 +880,7 @@ const JoinQuizPage = ({ socket }) => {
   if (phase === 'lobby' && participant) {
     return (
       <PageBackdrop particles>
-        <div className="flex min-h-screen items-center justify-center px-3 py-10 sm:px-4">
+        <div className="flex min-h-[100dvh] items-center justify-center px-3 py-10 sm:px-4">
           <motion.div {...fadeUp(reduced)} className="w-full max-w-2xl">
             <div className="mb-6 text-center">
               <BrandLogo size="md" className="justify-center" />
@@ -854,9 +904,10 @@ const JoinQuizPage = ({ socket }) => {
                 </div>
                 <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-5">
                   <p className="text-sm text-slate-400">You joined as</p>
-                  <p className="mt-2 text-lg font-semibold text-white">{participant.name}</p>
-                  <p className="text-sm text-slate-500">
-                    {participant.campaign} · {participant.email}
+                  <p className="mt-2 break-words text-lg font-semibold text-white">{participant.name}</p>
+                  <p className="break-all text-sm text-slate-500">
+                    {participant.campaign}
+                    {participant.email ? ` · ${participant.email}` : ''}
                   </p>
                 </div>
               </div>
@@ -871,13 +922,15 @@ const JoinQuizPage = ({ socket }) => {
                   Waiting for admin to start the quiz
                 </motion.p>
                 <p className="mt-2 text-sm text-slate-400">No refresh needed — the quiz will appear instantly.</p>
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={startAsNewParticipant}
-                  className="mt-4 text-xs text-slate-500 underline decoration-dotted underline-offset-4 hover:text-cyan-300"
+                  className="mt-4 w-full text-slate-400 hover:text-cyan-200"
                 >
-                  Not you? Join as a different participant
-                </button>
+                  Not you? Join as someone else
+                </Button>
               </div>
             </Card>
           </motion.div>
@@ -888,15 +941,15 @@ const JoinQuizPage = ({ socket }) => {
 
   return (
     <PageBackdrop>
-      <div className="flex min-h-screen items-center justify-center px-3 py-8 sm:px-4 sm:py-12">
+      <div className="flex min-h-[100dvh] items-center justify-center px-3 py-8 sm:px-4 sm:py-12">
         <motion.div {...fadeUp(reduced)} className="w-full max-w-xl">
           <div className="mb-6 text-center">
             <BrandLogo size="lg" className="justify-center" />
           </div>
           <Card glow className="p-5 sm:p-8">
             <Badge tone="cyan">Online Quiz · Join</Badge>
-            <h1 className="mt-4 font-display text-2xl font-semibold text-white sm:text-3xl">{quiz?.title || 'Quiz'}</h1>
-            <p className="mt-2 text-sm text-slate-400">
+            <h1 className="mt-4 break-words font-display text-2xl font-semibold text-white sm:text-3xl">{quiz?.title || 'Quiz'}</h1>
+            <p className="mt-2 break-words text-sm text-slate-400">
               {quiz?.topic}
               {quiz?.campaign ? ` · ${quiz.campaign}` : ''}
               {quiz?.description ? ` — ${quiz.description}` : ''}
@@ -917,7 +970,7 @@ const JoinQuizPage = ({ socket }) => {
             ) : (
               <form onSubmit={handleJoin} className="mt-8 space-y-4" noValidate>
                 <div className="space-y-2">
-                  <label htmlFor="join-name" className="text-sm font-medium text-slate-300">
+                  <label htmlFor="join-name" className="text-sm font-medium text-white">
                     Full name
                   </label>
                   <Input
@@ -930,7 +983,7 @@ const JoinQuizPage = ({ socket }) => {
                   />
                 </div>
                 <div className="space-y-2">
-                  <label htmlFor="join-email" className="text-sm font-medium text-slate-300">
+                  <label htmlFor="join-email" className="text-sm font-medium text-white">
                     Email address
                   </label>
                   <Input
@@ -944,7 +997,7 @@ const JoinQuizPage = ({ socket }) => {
                   />
                 </div>
                 <div className="space-y-2">
-                  <label htmlFor="join-campaign" className="text-sm font-medium text-slate-300">
+                  <label htmlFor="join-campaign" className="text-sm font-medium text-white">
                     Campaign
                   </label>
                   {quiz?.campaign ? (

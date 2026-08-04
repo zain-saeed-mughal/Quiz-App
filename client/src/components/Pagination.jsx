@@ -22,21 +22,33 @@ const Pagination = ({ page = 1, totalPages = 1, total = 0, onPageChange, label =
         <Button variant="secondary" size="sm" className="flex-1 sm:flex-none" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
           <ChevronLeft className="h-4 w-4" /> Prev
         </Button>
-        <div className="hidden items-center gap-2 sm:flex">
+        <span className="inline-flex h-9 min-w-[2.75rem] items-center justify-center rounded-xl border border-slate-700/80 px-2 text-sm font-medium text-white sm:hidden">
+          {page}
+        </span>
+        <div className="hidden items-center gap-1.5 sm:flex">
           {pages.map((p) => (
             <button
               key={p}
               type="button"
               onClick={() => onPageChange(p)}
-              className={`h-9 min-w-[2.25rem] rounded-xl px-2 text-sm ${
-                p === page ? 'bg-cyan-500 font-semibold text-slate-950' : 'border border-slate-700 text-slate-300'
+              aria-current={p === page ? 'page' : undefined}
+              className={`h-9 min-w-[2.25rem] rounded-xl px-2 text-sm font-medium transition ${
+                p === page
+                  ? 'bg-cyan-500 text-slate-950 shadow-sm'
+                  : 'border border-slate-700/80 text-white hover:border-cyan-500/40 hover:text-cyan-200'
               }`}
             >
               {p}
             </button>
           ))}
         </div>
-        <Button variant="secondary" size="sm" className="flex-1 sm:flex-none" disabled={page >= totalPages} onClick={() => onPageChange(page + 1)}>
+        <Button
+          variant="secondary"
+          size="sm"
+          className="flex-1 sm:flex-none"
+          disabled={page >= totalPages}
+          onClick={() => onPageChange(page + 1)}
+        >
           Next <ChevronRight className="h-4 w-4" />
         </Button>
       </div>

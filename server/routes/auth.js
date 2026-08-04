@@ -1,33 +1,24 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const User = require('../models/User');
 const auth = require('../middleware/auth');
 
 const router = express.Router();
 
-router.post('/register', async (req, res) => {
-  try {
-    const { name, email, password, role } = req.body;
-    if (!name || !email || !password || !role) {
-      return res.status(400).json({ message: 'All fields are required' });
-    }
-
-    const existing = await User.findOne({ email });
-    if (existing) return res.status(400).json({ message: 'User already exists' });
-
-    const hashedPassword = await bcrypt.hash(password, 10);
-    const user = new User({ name, email, password: hashedPassword, role });
-    await user.save();
-
-    res.status(201).json({ message: 'User created', user: { id: user._id, name: user.name, email: user.email, role: user.role } });
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
+router.post('/register', (_req, res) => {
+  res.status(403).json({ message: 'Public registration is disabled' });
 });
 
 router.post('/login', async (req, res) => {
   try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.status(503).json({
+        message: 'Database is not connected. Check MongoDB Atlas Network Access (allow this server IP) and MONGODB_URI.',
+      });
+    }
+
     const email = req.body.email?.trim().toLowerCase();
     const password = req.body.password?.trim();
 
@@ -47,10 +38,23 @@ router.post('/login', async (req, res) => {
 
     if (!user.isActive) return res.status(403).json({ message: 'Account deactivated' });
 
-    const token = jwt.sign({ id: user._id, role: user.role }, process.env.JWT_SECRET, { expiresIn: '8h' });
+    if (!process.env.JWT_SECRET) {
+      console.error('JWT_SECRET is missing');
+      return res.status(500).json({ message: 'Server auth is not configured' });
+    }
+
+    const token = jwt.sign({ id: user._id, role: user.role }, process.env.JWT_SECRET, {
+      expiresIn: req.body.remember ? '30d' : '8h',
+    });
     res.json({ token, user: { id: user._id, name: user.name, email: user.email, role: user.role } });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error('POST /api/auth/login failed:', error);
+    const timedOut = /buffering timed out|Server selection timed out/i.test(error.message || '');
+    res.status(timedOut ? 503 : 500).json({
+      message: timedOut
+        ? 'Cannot reach MongoDB. Allow this server IP in Atlas Network Access, then restart the API.'
+        : error.message || 'Login failed',
+    });
   }
 });
 

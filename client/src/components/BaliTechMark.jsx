@@ -3,8 +3,8 @@ import balitechLogo from '../assets/balitech-logo.png';
 
 const sizeMap = {
   xs: 'h-8 max-h-8 max-w-[8.5rem]',
-  sm: 'h-10 max-h-10 sm:h-11 sm:max-h-11 max-w-[12.5rem] sm:max-w-[14rem]',
-  md: 'h-14 max-h-14 sm:h-16 sm:max-h-16 max-w-[18rem] sm:max-w-[20rem]',
+  sm: 'h-9 max-h-9 sm:h-10 sm:max-h-10 max-w-[11.5rem] sm:max-w-[13rem]',
+  md: 'h-12 max-h-12 sm:h-14 sm:max-h-14 max-w-[16rem] sm:max-w-[18rem]',
   lg: 'h-[4.75rem] max-h-[4.75rem] sm:h-24 sm:max-h-24 max-w-[22rem] sm:max-w-[28rem]',
 };
 

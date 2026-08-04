@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const LiveParticipant = require('../models/LiveParticipant');
+const { hashToken } = require('../utils/joinCode');
 
 const participantAuth = async (req, res, next) => {
   try {
@@ -15,6 +16,10 @@ const participantAuth = async (req, res, next) => {
     if (!participant) return res.status(401).json({ message: 'Participant not found' });
     if (participant.quiz.toString() !== decoded.quizId) {
       return res.status(401).json({ message: 'Token quiz mismatch' });
+    }
+
+    if (participant.sessionTokenHash && participant.sessionTokenHash !== hashToken(token)) {
+      return res.status(401).json({ message: 'Session expired. Please join again.' });
     }
 
     req.participant = participant;

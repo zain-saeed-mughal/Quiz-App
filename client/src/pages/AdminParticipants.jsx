@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Search,
   Pencil,
@@ -11,6 +11,7 @@ import {
   Gauge,
   Radio,
   X,
+  BarChart3,
 } from 'lucide-react';
 import AppShell from '../components/AppShell';
 import Card from '../components/ui/Card';
@@ -26,7 +27,16 @@ import { api, authHeaders, isPassing, statusLabel, statusTone } from '../lib/api
 
 const CAMPAIGNS = ['Medicare', 'B2B', 'B2C'];
 
-const formatDate = (value) => (value ? new Date(value).toLocaleString() : '—');
+const formatDate = (value) => {
+  if (!value) return '—';
+  return new Date(value).toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+};
 
 const ScoreBadge = ({ participant }) => {
   if (!participant.submitted) return <Badge tone="slate">Pending</Badge>;
@@ -35,7 +45,8 @@ const ScoreBadge = ({ participant }) => {
 };
 
 const AdminParticipants = ({ onLogout }) => {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const quizIdFromUrl = searchParams.get('quizId') || '';
   const [quizzes, setQuizzes] = useState([]);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -43,7 +54,7 @@ const AdminParticipants = ({ onLogout }) => {
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
   const [filters, setFilters] = useState({
-    quizId: searchParams.get('quizId') || '',
+    quizId: quizIdFromUrl,
     campaign: '',
     connectionStatus: '',
     attemptStatus: '',
@@ -60,6 +71,13 @@ const AdminParticipants = ({ onLogout }) => {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    if (quizIdFromUrl !== filters.quizId) {
+      setFilters((prev) => ({ ...prev, quizId: quizIdFromUrl }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quizIdFromUrl]);
+
   const loadQuizzes = useCallback(async () => {
     const res = await api.get('/api/admin/quizzes', { headers: authHeaders(), params: { page: 1, limit: 100 } });
     setQuizzes(res.data.items || res.data || []);
@@ -68,14 +86,30 @@ const AdminParticipants = ({ onLogout }) => {
   const loadParticipants = useCallback(async (nextPage = 1) => {
     setLoading(true);
     try {
+      const params = { page: nextPage, limit: 50 };
+      if (filters.quizId) params.quizId = filters.quizId;
+      if (filters.campaign) params.campaign = filters.campaign;
+      if (filters.connectionStatus) params.connectionStatus = filters.connectionStatus;
+      if (filters.attemptStatus) params.attemptStatus = filters.attemptStatus;
+      if (filters.search) params.search = filters.search;
+
       const res = await api.get('/api/live/admin/participants', {
         headers: authHeaders(),
-        params: { ...filters, page: nextPage, limit: 50 },
+        params,
       });
-      setItems(res.data.items || []);
+      let list = res.data.items || [];
+      // Client safety net: never show other quizzes when scoped
+      if (filters.quizId) {
+        const qid = String(filters.quizId);
+        list = list.filter((p) => {
+          const id = p.quiz?._id != null ? String(p.quiz._id) : p.quiz != null ? String(p.quiz) : '';
+          return id === qid;
+        });
+      }
+      setItems(list);
       setPage(res.data.page || 1);
       setTotalPages(res.data.totalPages || 1);
-      setTotal(res.data.total || 0);
+      setTotal(typeof res.data.total === 'number' ? res.data.total : list.length);
     } catch (error) {
       toast.error(error.response?.data?.message || 'Failed to load participants');
     } finally {
@@ -99,7 +133,27 @@ const AdminParticipants = ({ onLogout }) => {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  const updateFilter = (key, value) => setFilters((prev) => ({ ...prev, [key]: value }));
+  const selectedQuiz = useMemo(
+    () => quizzes.find((q) => String(q._id) === String(filters.quizId)) || null,
+    [quizzes, filters.quizId]
+  );
+
+  const updateFilter = (key, value) => {
+    setFilters((prev) => {
+      const next = { ...prev, [key]: value };
+      if (key === 'quizId') {
+        if (value) setSearchParams({ quizId: value });
+        else setSearchParams({});
+      }
+      return next;
+    });
+  };
+
+  const clearFilters = () => {
+    setSearchInput('');
+    setFilters({ quizId: '', campaign: '', connectionStatus: '', attemptStatus: '', search: '' });
+    setSearchParams({});
+  };
 
   const openView = async (participant) => {
     setViewTarget(participant);
@@ -167,53 +221,86 @@ const AdminParticipants = ({ onLogout }) => {
     <AppShell
       active="participants"
       title="Participants"
-      subtitle="Search, review, and manage everyone who has joined an Online Quiz session."
+      subtitle={
+        selectedQuiz
+          ? `Everyone who joined “${selectedQuiz.title}”.`
+          : 'Search, review, and manage everyone who has joined an Online Quiz session.'
+      }
       onLogout={onLogout}
     >
+      {selectedQuiz ? (
+        <Card glow className="mb-4 border-cyan-500/30 bg-cyan-950/20">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-xs font-medium uppercase tracking-wider text-cyan-400/80">Selected quiz</p>
+                {selectedQuiz.sessionStatus ? (
+                  <Badge
+                    tone={statusTone[selectedQuiz.sessionStatus] || 'slate'}
+                    dot={selectedQuiz.sessionStatus === 'live'}
+                    pulse={selectedQuiz.sessionStatus === 'live'}
+                  >
+                    {statusLabel[selectedQuiz.sessionStatus] || selectedQuiz.sessionStatus}
+                  </Badge>
+                ) : null}
+              </div>
+              <h2 className="mt-1 truncate font-display text-lg font-semibold text-white">{selectedQuiz.title}</h2>
+              <p className="mt-0.5 truncate text-sm text-slate-400">{selectedQuiz.topic || 'No topic'}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Link to={`/admin/live?quizId=${filters.quizId}`} className="link-chip">
+                <Radio className="h-4 w-4" /> Live Control
+              </Link>
+              <Link to={`/admin/results?quizId=${filters.quizId}`} className="link-chip">
+                <BarChart3 className="h-4 w-4" /> Results
+              </Link>
+              <Button variant="ghost" size="sm" onClick={() => updateFilter('quizId', '')}>
+                <X className="h-3.5 w-3.5" /> Clear
+              </Button>
+            </div>
+          </div>
+        </Card>
+      ) : null}
+
       <Card className="mb-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          <Select value={filters.quizId} onChange={(e) => updateFilter('quizId', e.target.value)}>
-            <option value="">All quizzes</option>
-            {quizzes.map((q) => (
-              <option key={q._id} value={q._id}>{q.title}</option>
-            ))}
-          </Select>
-          <Select value={filters.campaign} onChange={(e) => updateFilter('campaign', e.target.value)}>
-            <option value="">All campaigns</option>
-            {CAMPAIGNS.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </Select>
-          <Select value={filters.connectionStatus} onChange={(e) => updateFilter('connectionStatus', e.target.value)}>
-            <option value="">Online + Offline</option>
-            <option value="online">Online</option>
-            <option value="offline">Offline</option>
-          </Select>
-          <Select value={filters.attemptStatus} onChange={(e) => updateFilter('attemptStatus', e.target.value)}>
-            <option value="">All statuses</option>
-            <option value="waiting">Waiting</option>
-            <option value="attempting">Attempting</option>
-            <option value="completed">Completed</option>
-          </Select>
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <Select value={filters.quizId} onChange={(e) => updateFilter('quizId', e.target.value)}>
+              <option value="">All quizzes</option>
+              {quizzes.map((q) => (
+                <option key={q._id} value={q._id}>{q.title}</option>
+              ))}
+            </Select>
+            <Select value={filters.campaign} onChange={(e) => updateFilter('campaign', e.target.value)}>
+              <option value="">All campaigns</option>
+              {CAMPAIGNS.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </Select>
+            <Select value={filters.connectionStatus} onChange={(e) => updateFilter('connectionStatus', e.target.value)}>
+              <option value="">Online + Offline</option>
+              <option value="online">Online</option>
+              <option value="offline">Offline</option>
+            </Select>
+            <Select value={filters.attemptStatus} onChange={(e) => updateFilter('attemptStatus', e.target.value)}>
+              <option value="">All statuses</option>
+              <option value="waiting">Waiting</option>
+              <option value="attempting">Attempting</option>
+              <option value="completed">Completed</option>
+            </Select>
+          </div>
           <Input
             leftIcon={Search}
+            size="md"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search name or email"
-            className="sm:col-span-2 xl:col-span-1"
           />
         </div>
         {activeFilterCount ? (
           <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-800 pt-3">
             <p className="text-xs text-slate-500">{activeFilterCount} filter{activeFilterCount === 1 ? '' : 's'} applied</p>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setSearchInput('');
-                setFilters({ quizId: '', campaign: '', connectionStatus: '', attemptStatus: '', search: '' });
-              }}
-            >
+            <Button variant="ghost" size="sm" onClick={clearFilters}>
               <X className="h-3.5 w-3.5" /> Clear filters
             </Button>
           </div>
@@ -232,8 +319,8 @@ const AdminParticipants = ({ onLogout }) => {
         </div>
       ) : items.length ? (
         <>
-          {/* Mobile cards */}
-          <div className="space-y-3 md:hidden">
+          {/* Mobile / tablet cards */}
+          <div className="space-y-3 lg:hidden">
             {items.map((p) => (
               <Card key={p._id} className="p-4">
                 <div className="flex items-start justify-between gap-3">
@@ -251,15 +338,15 @@ const AdminParticipants = ({ onLogout }) => {
                   </div>
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-slate-400">
-                  <p><span className="text-slate-500">Campaign</span><br /><span className="text-slate-200">{p.campaign}</span></p>
-                  <p><span className="text-slate-500">Quiz</span><br /><span className="truncate text-slate-200">{p.quiz?.title || '—'}</span></p>
+                  <p><span className="text-slate-500">Campaign</span><br /><span className="text-white">{p.campaign}</span></p>
+                  <p><span className="text-slate-500">Quiz</span><br /><span className="truncate text-white">{p.quiz?.title || '—'}</span></p>
                   <p><span className="text-slate-500">Connection</span><br />
                     <Badge tone={statusTone[p.connectionStatus] || 'slate'}>{statusLabel[p.connectionStatus] || p.connectionStatus}</Badge>
                   </p>
                   <p><span className="text-slate-500">Status</span><br />
                     <Badge tone={statusTone[p.attemptStatus] || 'slate'}>{statusLabel[p.attemptStatus] || p.attemptStatus}</Badge>
                   </p>
-                  <p><span className="text-slate-500">Joined</span><br /><span className="text-slate-200">{formatDate(p.createdAt)}</span></p>
+                  <p><span className="text-slate-500">Joined</span><br /><span className="text-white">{formatDate(p.createdAt)}</span></p>
                   <p><span className="text-slate-500">Score</span><br /><ScoreBadge participant={p} /></p>
                 </div>
               </Card>
@@ -267,47 +354,47 @@ const AdminParticipants = ({ onLogout }) => {
           </div>
 
           {/* Desktop table */}
-          <div className="hidden overflow-x-auto rounded-3xl border border-slate-800 md:block">
-            <table className="min-w-full text-left text-sm">
-              <thead className="bg-slate-900 text-slate-400">
+          <div className="hidden data-table-wrap lg:block">
+            <table className="min-w-[52rem] w-full text-left text-xs">
+              <thead className="bg-slate-900/90 text-slate-400">
                 <tr>
-                  <th className="px-4 py-3">Name</th>
-                  <th className="px-4 py-3">Email</th>
-                  <th className="px-4 py-3">Campaign</th>
-                  <th className="px-4 py-3">Quiz</th>
-                  <th className="px-4 py-3">Connection</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Joined</th>
-                  <th className="px-4 py-3">Score</th>
-                  <th className="sticky right-0 z-10 bg-slate-900 px-4 py-3 text-center shadow-[-8px_0_12px_rgba(2,6,23,0.55)]">Actions</th>
+                  <th className="px-3 py-2.5 font-medium">Name</th>
+                  <th className="px-3 py-2.5 font-medium">Email</th>
+                  <th className="px-3 py-2.5 font-medium">Campaign</th>
+                  <th className="px-3 py-2.5 font-medium">Quiz</th>
+                  <th className="px-3 py-2.5 font-medium">Connection</th>
+                  <th className="px-3 py-2.5 font-medium">Status</th>
+                  <th className="px-3 py-2.5 font-medium">Joined</th>
+                  <th className="px-3 py-2.5 font-medium">Score</th>
+                  <th className="px-3 py-2.5 text-center font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((p) => (
-                  <tr key={p._id} className="border-t border-slate-800 bg-slate-950">
-                    <td className="px-4 py-3 font-medium text-white">
+                  <tr key={p._id} className="border-t border-slate-800 bg-slate-950/80">
+                    <td className="whitespace-nowrap px-3 py-2.5 font-medium text-white">
                       <button type="button" onClick={() => openView(p)} className="text-left hover:text-cyan-300 hover:underline">
                         {p.name}
                       </button>
                     </td>
-                    <td className="px-4 py-3 text-slate-400">{p.email}</td>
-                    <td className="px-4 py-3">{p.campaign}</td>
-                    <td className="px-4 py-3">{p.quiz?.title || '—'}</td>
-                    <td className="px-4 py-3">
+                    <td className="max-w-[11rem] truncate px-3 py-2.5 text-slate-300" title={p.email}>{p.email}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-white">{p.campaign}</td>
+                    <td className="max-w-[8rem] truncate px-3 py-2.5 text-white" title={p.quiz?.title || ''}>{p.quiz?.title || '—'}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5">
                       <Badge tone={statusTone[p.connectionStatus] || 'slate'}>{statusLabel[p.connectionStatus] || p.connectionStatus}</Badge>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="whitespace-nowrap px-3 py-2.5">
                       <Badge tone={statusTone[p.attemptStatus] || 'slate'}>{statusLabel[p.attemptStatus] || p.attemptStatus}</Badge>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3">{formatDate(p.createdAt)}</td>
-                    <td className="px-4 py-3"><ScoreBadge participant={p} /></td>
-                    <td className="sticky right-0 z-10 bg-slate-950 px-4 py-3 shadow-[-8px_0_12px_rgba(2,6,23,0.55)]">
-                      <div className="flex items-center justify-center gap-2">
+                    <td className="whitespace-nowrap px-3 py-2.5 text-slate-300">{formatDate(p.createdAt)}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5"><ScoreBadge participant={p} /></td>
+                    <td className="px-3 py-2.5">
+                      <div className="flex items-center justify-center gap-1.5">
                         <Button variant="secondary" size="icon" title="Edit participant" aria-label="Edit participant" onClick={() => openEdit(p)}>
-                          <Pencil className="h-4 w-4 text-cyan-300" />
+                          <Pencil className="h-3.5 w-3.5 text-cyan-300" />
                         </Button>
                         <Button variant="danger" size="icon" title="Delete participant" aria-label="Delete participant" onClick={() => setDeleteTarget(p)}>
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 className="h-3.5 w-3.5" />
                         </Button>
                       </div>
                     </td>
@@ -320,8 +407,12 @@ const AdminParticipants = ({ onLogout }) => {
       ) : (
         <EmptyState
           icon={Users}
-          title="No participants found"
-          description="Try adjusting your filters or search term to find who you're looking for."
+          title={filters.quizId ? 'No one has joined this quiz yet' : 'No participants found'}
+          description={
+            filters.quizId
+              ? 'Only students who joined this quiz appear here. Overall participants stay under the Participants sidebar section.'
+              : 'Try adjusting your filters or search term to find who you are looking for.'
+          }
         />
       )}
 
@@ -439,19 +530,19 @@ const AdminParticipants = ({ onLogout }) => {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4">
                 <p className="flex items-center gap-2 text-xs uppercase tracking-wider text-slate-500"><Calendar className="h-3.5 w-3.5" /> Joined</p>
-                <p className="mt-1 text-sm text-slate-200">{formatDate(viewTarget.createdAt)}</p>
+                <p className="mt-1 text-sm text-white">{formatDate(viewTarget.createdAt)}</p>
               </div>
               <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4">
                 <p className="flex items-center gap-2 text-xs uppercase tracking-wider text-slate-500"><Calendar className="h-3.5 w-3.5" /> Completed</p>
-                <p className="mt-1 text-sm text-slate-200">{formatDate(viewTarget.completedAt)}</p>
+                <p className="mt-1 text-sm text-white">{formatDate(viewTarget.completedAt)}</p>
               </div>
               <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4">
                 <p className="text-xs uppercase tracking-wider text-slate-500">Rules accepted</p>
-                <p className="mt-1 text-sm text-slate-200">{formatDate(viewTarget.rulesAcceptedAt)}</p>
+                <p className="mt-1 text-sm text-white">{formatDate(viewTarget.rulesAcceptedAt)}</p>
               </div>
               <div className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4">
                 <p className="text-xs uppercase tracking-wider text-slate-500">Last heartbeat</p>
-                <p className="mt-1 text-sm text-slate-200">{formatDate(viewTarget.lastHeartbeat)}</p>
+                <p className="mt-1 text-sm text-white">{formatDate(viewTarget.lastHeartbeat)}</p>
               </div>
             </div>
           </div>

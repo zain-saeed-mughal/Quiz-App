@@ -9,12 +9,14 @@ function hashToken(token) {
 }
 
 function clientBaseUrl() {
-  return process.env.CLIENT_URL || 'http://localhost:3000';
+  const raw = (process.env.CLIENT_URL || 'http://localhost:3000').trim().replace(/\/$/, '');
+  return raw || 'http://localhost:3000';
 }
 
 function joinPaths(quiz) {
   if (!quiz?.joinCode) return { joinPath: null, joinUrl: null };
-  const joinPath = `/join/${quiz.joinCode}`;
+  const code = String(quiz.joinCode).trim().toUpperCase();
+  const joinPath = `/join/${code}`;
   return { joinPath, joinUrl: `${clientBaseUrl()}${joinPath}` };
 }
 

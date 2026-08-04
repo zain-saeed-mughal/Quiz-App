@@ -119,38 +119,41 @@ const AdminDashboardHome = ({ socket, onLogout }) => {
     { key: 'lobby_open', title: statusLabel.lobby_open, value: n(counts.lobby_open), tone: statusTone.lobby_open, icon: DoorOpen, description: 'Waiting for start' },
     { key: 'live', title: statusLabel.live, value: n(counts.live), tone: statusTone.live, icon: Radio, description: 'In progress now' },
     { key: 'ended', title: statusLabel.ended, value: n(counts.ended), tone: statusTone.ended, icon: CheckCircle2, description: 'Completed sessions' },
-    { key: 'joined', title: 'Participants Joined', value: n(globalStats.totalJoined), tone: 'blue', icon: UserPlus, description: 'Across active quizzes' },
+    { key: 'joined', title: 'Joined', value: n(globalStats.totalJoined), tone: 'blue', icon: UserPlus, description: 'Across active quizzes' },
     { key: 'online', title: statusLabel.online, value: n(globalStats.online), tone: statusTone.online, icon: Wifi, description: 'Heartbeat connected' },
     { key: 'waiting', title: statusLabel.waiting, value: n(globalStats.waiting), tone: statusTone.waiting, icon: Clock, description: 'In lobbies' },
     { key: 'attempting', title: statusLabel.attempting, value: n(globalStats.attempting), tone: statusTone.attempting, icon: Activity, description: 'Taking the quiz' },
     { key: 'completed', title: statusLabel.completed, value: n(globalStats.completed), tone: statusTone.completed, icon: Trophy, description: 'Finished attempts' },
     { key: 'disconnected', title: statusLabel.disconnected, value: n(globalStats.disconnected), tone: statusTone.disconnected, icon: WifiOff, description: 'Offline / dropped' },
-    { key: 'averageScore', title: 'Average Score', value: `${globalStats.averageScore || 0}%`, tone: 'violet', icon: Percent, description: 'Completed attempts' },
+    { key: 'averageScore', title: 'Avg Score', value: `${globalStats.averageScore || 0}%`, tone: 'violet', icon: Percent, description: 'Completed attempts' },
   ];
 
   return (
     <AppShell active="dashboard" title="Dashboard" subtitle="Real-time lobby and live-quiz command center." onLogout={onLogout}>
       <motion.div initial={reduced ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
         <Card glow className="relative overflow-hidden">
-          <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-cyan-500/20 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-24 -left-16 h-56 w-56 rounded-full bg-violet-500/10 blur-3xl" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-cyan-500/10 via-transparent to-orange-500/10" aria-hidden />
+          <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-gradient-to-br from-cyan-400/30 to-sky-600/10 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-28 -left-20 h-64 w-64 rounded-full bg-gradient-to-tr from-orange-500/20 to-amber-400/5 blur-3xl" />
+          <div className="pointer-events-none absolute left-1/2 top-0 h-px w-2/3 -translate-x-1/2 bg-gradient-to-r from-transparent via-cyan-400/50 to-transparent" />
           <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-start gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-cyan-500/15 text-cyan-300 sm:h-14 sm:w-14">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-cyan-400/30 bg-gradient-to-br from-cyan-500/25 to-sky-600/10 text-cyan-300 shadow-[0_0_28px_rgba(34,211,238,0.2)] sm:h-14 sm:w-14">
                 <Gamepad2 className="h-6 w-6 sm:h-7 sm:w-7" />
               </div>
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.3em] text-cyan-400/80 sm:text-xs">Online Quiz</p>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.3em] text-cyan-400 sm:text-xs">Online Quiz</p>
                 <h2 className="mt-1 font-display text-xl font-bold text-white sm:text-2xl">Command Center</h2>
-                <p className="mt-1.5 max-w-xl text-sm text-slate-400">
-                  Track every lobby and live session as it happens, then start or end quizzes the moment you're ready.
+                <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-slate-400">
+                  Track every lobby and live session as it happens, then start or end quizzes the moment you are ready.
                 </p>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <Badge tone={counts.live ? 'emerald' : 'slate'}>
-                    <span className={`mr-1.5 inline-block h-1.5 w-1.5 rounded-full ${counts.live ? 'animate-pulse bg-emerald-400' : 'bg-slate-500'}`} />
+                  <Badge tone={counts.live ? 'emerald' : 'slate'} dot pulse={!!counts.live}>
                     {n(counts.live)} live now
                   </Badge>
-                  <Badge tone={counts.lobby_open ? 'amber' : 'slate'}>{n(counts.lobby_open)} lobbies open</Badge>
+                  <Badge tone={counts.lobby_open ? 'amber' : 'slate'} dot={!!counts.lobby_open}>
+                    {n(counts.lobby_open)} lobbies open
+                  </Badge>
                 </div>
               </div>
             </div>
@@ -158,10 +161,7 @@ const AdminDashboardHome = ({ socket, onLogout }) => {
               <Button variant="secondary" onClick={() => load({ showSpinner: true })} loading={refreshing} className="w-full sm:w-auto">
                 <RefreshCw className="h-4 w-4" /> Refresh
               </Button>
-              <Link
-                to="/admin/create"
-                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-cyan-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 active:scale-[0.98] sm:w-auto"
-              >
+              <Link to="/admin/create" className="link-chip !w-full !border-transparent !bg-gradient-to-r !from-cyan-400 !to-sky-400 !text-slate-950 hover:!from-cyan-300 hover:!to-sky-300 hover:!shadow-[0_0_28px_rgba(34,211,238,0.4)] sm:!w-auto">
                 <Plus className="h-4 w-4" /> Create Quiz
               </Link>
             </div>
@@ -189,7 +189,7 @@ const AdminDashboardHome = ({ socket, onLogout }) => {
       ) : null}
 
       <div className="mt-8">
-        <h3 className="mb-4 font-display text-lg font-semibold text-white sm:text-xl">Live Overview</h3>
+        <h3 className="section-heading">Live Overview</h3>
         {loading ? (
           <SkeletonGrid count={12} />
         ) : (
@@ -197,10 +197,10 @@ const AdminDashboardHome = ({ socket, onLogout }) => {
             variants={staggerContainer(reduced)}
             initial="initial"
             animate="animate"
-            className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4"
+            className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-4 2xl:grid-cols-6"
           >
             {statCards.map((card) => (
-              <motion.div key={card.key} variants={staggerItem(reduced)}>
+              <motion.div key={card.key} variants={staggerItem(reduced)} className="h-full">
                 <StatCard title={card.title} value={card.value} description={card.description} tone={card.tone} icon={card.icon} />
               </motion.div>
             ))}
@@ -229,7 +229,9 @@ const AdminDashboardHome = ({ socket, onLogout }) => {
             {activeQuizzes.map(({ quiz, stats }) => (
               <motion.div key={quiz.id} variants={staggerItem(reduced)}>
                 <Card className="relative overflow-hidden">
-                  <div className="flex flex-col gap-4">
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-cyan-500/[0.07] via-transparent to-orange-500/[0.06]" aria-hidden />
+                  <div className="pointer-events-none absolute -right-16 top-0 h-40 w-40 rounded-full bg-cyan-400/10 blur-3xl" aria-hidden />
+                  <div className="relative flex flex-col gap-4">
                     <div className="flex flex-wrap items-start justify-between gap-4">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
@@ -259,14 +261,14 @@ const AdminDashboardHome = ({ socket, onLogout }) => {
                         </Button>
                         <Link
                           to={`/admin/participants?quizId=${quiz.id}`}
-                          className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-600 bg-slate-900/80 px-4 py-2.5 text-sm font-semibold text-slate-100 transition hover:border-cyan-500/60 hover:text-cyan-200 sm:w-auto"
+                          className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-600 bg-slate-900/80 px-4 py-2.5 text-sm font-semibold text-white transition hover:border-cyan-500/60 hover:text-cyan-200 sm:w-auto"
                         >
                           <Users className="h-4 w-4" /> Participants
                         </Link>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+                    <div className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-3 sm:gap-2.5 lg:grid-cols-6">
                       {[
                         ['Joined', n(stats.totalJoined), UserPlus],
                         ['Online', n(stats.online), Wifi],
@@ -275,9 +277,9 @@ const AdminDashboardHome = ({ socket, onLogout }) => {
                         ['Completed', n(stats.completed), Trophy],
                         ['Avg Score', `${stats.averageScore || 0}%`, Percent],
                       ].map(([label, value, Icon]) => (
-                        <div key={label} className="rounded-2xl border border-slate-800 bg-slate-900/70 p-3">
-                          <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-slate-500">
-                            <Icon className="h-3.5 w-3.5" /> {label}
+                        <div key={label} className="stat-tile">
+                          <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                            <Icon className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{label}</span>
                           </div>
                           <p className="mt-1.5 text-lg font-semibold text-white sm:text-xl">{value}</p>
                         </div>
@@ -294,7 +296,9 @@ const AdminDashboardHome = ({ socket, onLogout }) => {
                       </div>
                     ) : null}
 
-                    {quiz.joinUrl ? <JoinLinkTools joinUrl={quiz.joinUrl} size={120} /> : null}
+                    {quiz.joinUrl ? (
+                      <JoinLinkTools joinUrl={quiz.joinUrl} joinPath={quiz.joinPath} size={120} />
+                    ) : null}
                   </div>
                 </Card>
               </motion.div>

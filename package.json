@@ -4,6 +4,8 @@
   "scripts": {
     "dev": "concurrently \"npm run dev --prefix client\" \"npm run dev --prefix server\"",
     "build": "npm run build --prefix client",
+    "build:prod": "npm run build --prefix client -- --mode production",
+    "start": "npm run start --prefix server",
     "seed": "npm run seed --prefix server"
   },
   "devDependencies": {
