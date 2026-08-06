@@ -87,7 +87,7 @@ export const Textarea = React.forwardRef(function Textarea(
     <textarea
       ref={ref}
       aria-invalid={error || undefined}
-      className={`field-base w-full resize-y ${sizing} ${error ? errorClass : ''} ${className}`}
+      className={`field-base box-border max-w-full w-full resize-y overflow-x-hidden overflow-y-auto break-words [overflow-wrap:anywhere] whitespace-pre-wrap ${sizing} ${error ? errorClass : ''} ${className}`}
       {...props}
     />
   );

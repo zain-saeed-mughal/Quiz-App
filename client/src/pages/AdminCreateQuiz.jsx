@@ -87,58 +87,59 @@ const QuestionCard = React.forwardRef(function QuestionCard(
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+      className="min-w-0 max-w-full"
     >
       <Card
-        className={`border transition ${
+        className={`min-w-0 max-w-full overflow-hidden border transition ${
           active ? 'border-cyan-600/50 shadow-glow' : complete ? 'border-emerald-800/40' : 'border-slate-800'
         }`}
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs uppercase tracking-[0.3em] text-slate-500">
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="shrink-0 whitespace-nowrap text-xs uppercase tracking-[0.2em] text-slate-500 sm:tracking-[0.3em]">
               Question {index + 1} of {total}
             </p>
-            <h4 className="mt-1 truncate text-base font-semibold text-white sm:text-lg">
-              {question.question.trim() || 'Untitled question'}
-            </h4>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone={complete ? 'emerald' : 'amber'} className="gap-1">
+                {complete ? <CheckCircle2 className="h-3 w-3" /> : <AlertCircle className="h-3 w-3" />}
+                {complete ? 'Complete' : 'Incomplete'}
+              </Badge>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => onDuplicate(index)}
+                aria-label="Duplicate question"
+                title="Duplicate question"
+              >
+                <Copy className="h-4 w-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => onDelete(index)}
+                disabled={total <= 1}
+                aria-label="Delete question"
+                title={total <= 1 ? 'A quiz needs at least one question' : 'Delete question'}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => onToggleCollapse(index)}
+                aria-label={collapsed ? 'Expand question' : 'Collapse question'}
+                title={collapsed ? 'Expand question' : 'Collapse question'}
+              >
+                {collapsed ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
+              </Button>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={complete ? 'emerald' : 'amber'} className="gap-1">
-              {complete ? <CheckCircle2 className="h-3 w-3" /> : <AlertCircle className="h-3 w-3" />}
-              {complete ? 'Complete' : 'Incomplete'}
-            </Badge>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={() => onDuplicate(index)}
-              aria-label="Duplicate question"
-              title="Duplicate question"
-            >
-              <Copy className="h-4 w-4" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={() => onDelete(index)}
-              disabled={total <= 1}
-              aria-label="Delete question"
-              title={total <= 1 ? 'A quiz needs at least one question' : 'Delete question'}
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={() => onToggleCollapse(index)}
-              aria-label={collapsed ? 'Expand question' : 'Collapse question'}
-              title={collapsed ? 'Expand question' : 'Collapse question'}
-            >
-              {collapsed ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
-            </Button>
-          </div>
+          <h4 className="truncate text-base font-semibold text-white sm:text-lg" title={question.question.trim() || undefined}>
+            {question.question.trim() || 'Untitled question'}
+          </h4>
         </div>
 
         <AnimatePresence initial={false}>
@@ -156,8 +157,9 @@ const QuestionCard = React.forwardRef(function QuestionCard(
                   <Textarea
                     value={question.question}
                     onChange={(e) => onChangeText(index, e.target.value)}
-                    rows={3}
+                    rows={4}
                     placeholder="Write your question"
+                    className="max-h-44 min-h-[6.5rem]"
                   />
                 </FormField>
 
@@ -182,11 +184,11 @@ const QuestionCard = React.forwardRef(function QuestionCard(
                   error={errors[`question-${index}-correctAnswer`]}
                   hint="Select the correct option"
                 >
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid items-start gap-3 sm:grid-cols-2">
                     {question.options.map((option, optIndex) => (
                       <label
                         key={optIndex}
-                        className={`flex cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3 text-sm transition ${
+                        className={`flex h-16 w-full cursor-pointer items-start gap-3 overflow-hidden rounded-2xl border px-4 py-3 text-sm transition ${
                           question.correctIndex === optIndex
                             ? 'border-cyan-500 bg-cyan-500/10 text-cyan-200'
                             : 'border-slate-700 bg-navy-900/70 text-white hover:border-cyan-500/50'
@@ -197,9 +199,11 @@ const QuestionCard = React.forwardRef(function QuestionCard(
                           name={`correct-${index}`}
                           checked={question.correctIndex === optIndex}
                           onChange={() => onSelectCorrect(index, optIndex)}
-                          className="h-4 w-4 shrink-0 accent-cyan-500"
+                          className="mt-0.5 h-4 w-4 shrink-0 accent-cyan-500"
                         />
-                        <span className="min-w-0 flex-1 break-words">{option.trim() || `Option ${optIndex + 1}`}</span>
+                        <span className="min-h-0 min-w-0 flex-1 self-stretch overflow-y-auto break-words [overflow-wrap:anywhere] leading-snug">
+                          {option.trim() || `Option ${optIndex + 1}`}
+                        </span>
                       </label>
                     ))}
                   </div>
@@ -687,7 +691,7 @@ const AdminCreateQuiz = ({ onLogout }) => {
                 </div>
               </div>
 
-              <div className="space-y-4">
+              <div className="min-w-0 max-w-full space-y-4">
                 {form.questions.length ? (
                   (() => {
                     const safeIndex = Math.min(Math.max(0, activeQuestion), form.questions.length - 1);
